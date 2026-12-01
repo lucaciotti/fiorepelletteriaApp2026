@@ -46,6 +46,17 @@
     line-height: var(--text-sm--line-height);
 }
 
+/* Celle di raggruppamento cliccabili: aprono il dettaglio delle registrazioni. */
+.fi-ta-col-clickable {
+    text-decoration: underline dashed;
+    text-underline-offset: 2px;
+    cursor: pointer;
+}
+
+.fi-ta-col-clickable:hover {
+    text-decoration-thickness: 2px;
+}
+
 /* .fi-ta-cell,
 .fi-input,
 .fi-select-input,

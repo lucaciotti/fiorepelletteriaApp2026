@@ -12,13 +12,21 @@ use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 /**
  * Export Excel delle statistiche operatori, stesso impianto di StatsExport:
  * intestazioni, righe con le stringhe già formattate (h:m:s) e prima riga in grassetto.
+ *
+ * Le colonne di raggruppamento sono dinamiche (l'utente sceglie i livelli),
+ * quindi headings e celle vengono costruiti a partire da `$dimensions`.
  */
 class OperatorStatExport implements FromArray, ShouldAutoSize, WithHeadings, WithMapping, WithStyles
 {
     /**
      * @param  array<int, array<string, mixed>>  $records
+     * @param  array<int, string>  $dimensions  livelli di raggruppamento, operatore compreso
      */
-    public function __construct(public array $records) {}
+    public function __construct(
+        public array $records,
+        public array $dimensions = [],
+        public array $labels = [],
+    ) {}
 
     public function array(): array
     {
@@ -27,8 +35,14 @@ class OperatorStatExport implements FromArray, ShouldAutoSize, WithHeadings, Wit
 
     public function headings(): array
     {
+        $groupHeadings = array_map(
+            fn (string $dimension): string => $this->labels[$dimension] ?? $dimension,
+            $this->dimensions ?: ['label'],
+        );
+
         return [
-            'Operatore / Lavorazione / Prodotto',
+            ...$groupHeadings,
+            'Registrazioni',
             'Lavorazioni',
             'Qta',
             'Totale Minuti',
@@ -39,8 +53,17 @@ class OperatorStatExport implements FromArray, ShouldAutoSize, WithHeadings, Wit
 
     public function map($row): array
     {
+        // Ogni livello espone il proprio testo in `titles`; le righe senza
+        // dimensioni (formato vecchio) ripiegano su `label`.
+        $groupCells = [];
+
+        foreach ($this->dimensions ?: ['label'] as $dimension) {
+            $groupCells[] = $row['titles'][$dimension] ?? $row['label'] ?? '';
+        }
+
         return [
-            $row['label'],
+            ...$groupCells,
+            $row['record_times'] > 0 ? $row['record_times'] : '',
             $row['work_orders'] > 0 ? $row['work_orders'] : '',
             $row['quantity'] > 0 ? $row['quantity'] : '',
             $row['total_minutes'] > 0 ? $row['total_minutes'] : '',
