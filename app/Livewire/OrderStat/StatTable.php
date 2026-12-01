@@ -9,6 +9,7 @@ use App\Models\Operator;
 use App\Models\Order;
 use App\Models\ProcessType;
 use App\Models\Product;
+use App\Statistics\OperatorStatDimensions;
 use App\Statistics\OrderStatState;
 use App\Statistics\WorkOrderStatsQuery;
 use Carbon\Carbon;
@@ -51,10 +52,10 @@ class StatTable extends Component implements HasActions, HasSchemas, HasTable
 
     public function table(Table $table): Table
     {
-        $originalGroupColumns = explode('-', OrderStatState::groupType());
+        $dimensions = OrderStatState::dimensions();
 
-        $records = $this->_buildRecords($originalGroupColumns);
-        $columns = $this->_buildColumns($originalGroupColumns);
+        $records = $this->_buildRecords($dimensions);
+        $columns = $this->_buildColumns($dimensions);
         $this->records = $records;
         $this->columns = $columns;
 
@@ -86,12 +87,18 @@ class StatTable extends Component implements HasActions, HasSchemas, HasTable
                 Action::make('exportExcel')
                     ->label('Esporta Statistica')
                     ->icon(Heroicon::ArrowDownTray)
-                    ->action(function (Table $table) {
-                        // $table->getVisibleColumns()
+                    ->action(function () {
                         $date = Carbon::now();
-                        $exportName = 'Stats_'.$date->format('Ymd').'_'.$date->format('Hmi').'.xlsx';
+                        $exportName = 'OrderStat_'.$date->format('Ymd').'_'.$date->format('Hmi').'.xlsx';
 
-                        return Excel::download(new StatsExport($this->records, $this->columns), $exportName);
+                        return Excel::download(
+                            new StatsExport(
+                                $this->records->all(),
+                                $this->_dimensionsForExport(),
+                                $this->_filterDescription(),
+                            ),
+                            $exportName,
+                        );
                     }),
             ]);
 
@@ -123,14 +130,24 @@ class StatTable extends Component implements HasActions, HasSchemas, HasTable
             $key = [];
 
             foreach ($originalGroupColumns as $column) {
-                if (in_array($column, self::ORDER_DESC_COLUMNS, true)) {
-                    // Negated position: lowest key first = highest id first.
-                    $key[] = -1 * ($sortKeys[$column][$record[$column] ?? null] ?? 0);
+                $value = $record[$column] ?? null;
+
+                // Dimensione assente = riga di un livello superiore: deve
+                // stare PRIMA dei propri figli, non dopo.
+                if ($value === null) {
+                    $key[] = PHP_INT_MIN;
 
                     continue;
                 }
 
-                $key[] = $record[$column] ?? 0;
+                if (in_array($column, self::ORDER_DESC_COLUMNS, true)) {
+                    // Negated position: lowest key first = highest id first.
+                    $key[] = -1 * ($sortKeys[$column][$value] ?? 0);
+
+                    continue;
+                }
+
+                $key[] = (int) ($sortKeys[$column][$value] ?? 0);
             }
 
             $key[] = $record['lvl'];
@@ -202,234 +219,180 @@ class StatTable extends Component implements HasActions, HasSchemas, HasTable
         };
     }
 
-    protected function _buildColumns($originalGroupColumns): array
+    /**
+     * Colonne: un livello per ogni dimensione scelta, con il testo solo nella
+     * colonna del proprio livello (le righe dei padri restano vuote nelle
+     * colonne dei figli, così l'annidamento si legge come un albero).
+     *
+     * @param  array<int, string>  $dimensions
+     * @return array<int, TextColumn>
+     */
+    protected function _buildColumns(array $dimensions): array
     {
-        $groupColumns = $originalGroupColumns;
-        $columnsTitle = [];
-        $columnsGroup = [];
-        $columnsAlways = [
-            TextColumn::make('quantity')->label('Qta')
-                ->state(function ($record) {
-                    return $record['quantity'] > 0 ? $record['quantity'] : '';
-                })
-                ->numeric(),
-            // ->state(function ($record) {
-            //     return $record['lvl']==99 ? $record['quantity'] : '';
-            // }),
-            TextColumn::make('total_minutes')->label('Totale Minuti')
-                ->state(function ($record) {
-                    return $record['total_minutes'] > 0 ? $record['total_minutes'] : '';
-                })
-                ->numeric(),
-            TextColumn::make('avg_minutes')->label('Media Minuti / Pz')
-                ->numeric()
-                ->state(function ($record) {
-                    return $record['avg_minutes'] > 0 ? $record['avg_minutes'] : '';
-                })
-                ->toggleable(isToggledHiddenByDefault: true),
-            TextColumn::make('avg_minutes_trsl')->label('Media / Pz [h:m:s]')
-                ->state(function ($record) {
-                    return $record['avg_minutes'] > 0 ? sprintf('%02d:%02d:%02d', floor($record['avg_minutes'] / 60), $record['avg_minutes'] % 60,
-                        ($record['avg_minutes'] - floor($record['avg_minutes'])) * 60) : '';
-                }),
-            // ->state(function ($record) {
-            //     return $record['total_minutes'] ? round($record['total_minutes'] / $record['quantity'], 2) : 0;
-            // }),
-            // TextColumn::make('created_at')->label('Data Creazione')
-            //     ->dateTime()
-            //     ->toggleable(isToggledHiddenByDefault: true),
-        ];
-        $columnGroupMapTitle = [];
+        $columns = [];
 
-        $state = '';
-        $totCol = count($groupColumns);
-        while (count($groupColumns) > 0) {
-            if (! empty($state)) {
-                $state = $state.' -> ';
-            }
-            switch ($groupColumns[0]) {
-                case 'process_type_id':
-                    $state = $state.'Lavorazione';
-                    break;
-                case 'customer_id':
-                    $state = $state.'Cliente';
-                    break;
-                case 'operator_id':
-                    $state = $state.'Operatore';
-                    break;
-                case 'product_id':
-                    $state = $state.'Prodotto';
-                    break;
-                case 'order_id':
-                    $state = $state.'n.Ord.';
-                    break;
-                default:
-                    $state = $state.$groupColumns[0];
-                    break;
-            }
-            $columnGroupMapTitle[$totCol - count($groupColumns) + 1] = $state;
-            $groupColumns = array_slice($groupColumns, 1);
+        // Titoli caricati una volta per dimensione (non una query per cella).
+        $titles = [];
+        foreach ($dimensions as $dimension) {
+            $titles[$dimension] = OperatorStatDimensions::titles($dimension);
         }
 
-        $columnsTitle = [
-            TextColumn::make('raggruppamento')
-                ->state(function ($record) use ($columnGroupMapTitle) {
-                    return $record['lvl'] != 99 ? $columnGroupMapTitle[$record['lvl']] : '';
-                })
-                ->toggleable(isToggledHiddenByDefault: true),
-        ];
-
-        foreach ($originalGroupColumns as $value) {
-            switch ($value) {
-                case 'order_id':
-                    array_push($columnsGroup, TextColumn::make('number')->label('n.Ord.')
-                        ->url(fn ($record): string => WorkOrderResource::getUrl(
-                            'index',
-                            [
-                                'filters' => [
-                                    'customer' => [
-                                        'value' => $record['customer_id'] ?? null,
-                                    ],
-                                    'operator' => [
-                                        'value' => $record['operator_id'] ?? null,
-                                    ],
-                                    'product' => [
-                                        'value' => $record['product_id'] ?? null,
-                                    ],
-                                    'process_type_id' => [
-                                        'value' => $record['process_type_id'] ?? null,
-                                    ],
-                                    'order' => [
-                                        'value' => $record['order_id'] ?? null,
-                                    ],
-                                ],
-                            ],
-                            panel: 'app',
-                        ), true));
-                    break;
-                case 'process_type_id':
-                    array_push($columnsGroup, TextColumn::make('processType')->label('Lavorazione')
-                        ->url(fn ($record): string => WorkOrderResource::getUrl(
-                            'index',
-                            [
-                                'filters' => [
-                                    'customer' => [
-                                        'value' => $record['customer_id'] ?? null,
-                                    ],
-                                    'operator' => [
-                                        'value' => $record['operator_id'] ?? null,
-                                    ],
-                                    'product' => [
-                                        'value' => $record['product_id'] ?? null,
-                                    ],
-                                    'process_type_id' => [
-                                        'value' => $record['process_type_id'] ?? null,
-                                    ],
-                                    'order' => [
-                                        'value' => $record['order_id'] ?? null,
-                                    ],
-                                ],
-                            ],
-                            panel: 'app',
-                        ), true)
-                        ->state(function ($record) {
-                            return ProcessType::find($record['process_type_id'] ?? null)->description ?? '';
-                        }));
-                    break;
-                case 'customer_id':
-                    array_push($columnsGroup, TextColumn::make('customer')->label('Cliente')
-                        ->url(fn ($record): string => WorkOrderResource::getUrl(
-                            'index',
-                            [
-                                'filters' => [
-                                    'customer' => [
-                                        'value' => $record['customer_id'] ?? null,
-                                    ],
-                                    'operator' => [
-                                        'value' => $record['operator_id'] ?? null,
-                                    ],
-                                    'product' => [
-                                        'value' => $record['product_id'] ?? null,
-                                    ],
-                                    'process_type_id' => [
-                                        'value' => $record['process_type_id'] ?? null,
-                                    ],
-                                    'order' => [
-                                        'value' => $record['order_id'] ?? null,
-                                    ],
-                                ],
-                            ],
-                            panel: 'app',
-                        ), true)
-                        ->state(function ($record) {
-                            return Customer::find($record['customer_id'] ?? null)->name ?? '';
-                        }));
-                    break;
-                case 'operator_id':
-                    array_push($columnsGroup, TextColumn::make('operator')->label('Operatore')
-                        ->url(fn ($record): string => WorkOrderResource::getUrl(
-                            'index',
-                            [
-                                'filters' => [
-                                    'customer' => [
-                                        'value' => $record['customer_id'] ?? null,
-                                    ],
-                                    'operator' => [
-                                        'value' => $record['operator_id'] ?? null,
-                                    ],
-                                    'product' => [
-                                        'value' => $record['product_id'] ?? null,
-                                    ],
-                                    'process_type_id' => [
-                                        'value' => $record['process_type_id'] ?? null,
-                                    ],
-                                    'order' => [
-                                        'value' => $record['order_id'] ?? null,
-                                    ],
-                                ],
-                            ],
-                            panel: 'app',
-                        ), true)
-                        ->state(function ($record) {
-                            return Operator::find($record['operator_id'] ?? null)->name ?? '';
-                        }));
-                    break;
-                case 'product_id':
-                    array_push($columnsGroup, TextColumn::make('product')->label('Prodotto')
-                        ->url(fn ($record): string => WorkOrderResource::getUrl(
-                            'index',
-                            [
-                                'filters' => [
-                                    'customer' => [
-                                        'value' => $record['customer_id'] ?? null,
-                                    ],
-                                    'operator' => [
-                                        'value' => $record['operator_id'] ?? null,
-                                    ],
-                                    'product' => [
-                                        'value' => $record['product_id'] ?? null,
-                                    ],
-                                    'process_type_id' => [
-                                        'value' => $record['process_type_id'] ?? null,
-                                    ],
-                                    'order' => [
-                                        'value' => $record['order_id'] ?? null,
-                                    ],
-                                ],
-                            ],
-                            panel: 'app',
-                        ), true)
-                        ->state(function ($record) {
-                            return Product::find($record['product_id'] ?? null)->code ?? '';
-                        }));
-                    break;
-
-                default:
-                    // code...
-                    break;
-            }
+        foreach ($dimensions as $index => $dimension) {
+            $columns[] = TextColumn::make($dimension)
+                ->label(OperatorStatDimensions::label($dimension))
+                ->state(fn (array $record): string => $this->_cellText($record, $dimension, $index, $titles))
+                ->url(fn (array $record): ?string => $this->_cellText($record, $dimension, $index, $titles) !== ''
+                    ? $this->_workOrdersUrl($record)
+                    : null);
         }
 
-        return array_merge($columnsTitle, $columnsGroup, $columnsAlways);
+        $columns[] = TextColumn::make('quantity')->label('Qta')
+            ->numeric()
+            ->state(fn (array $record): string => $record['quantity'] > 0 ? (string) $record['quantity'] : '');
+
+        $columns[] = TextColumn::make('total_minutes')->label('Totale Minuti')
+            ->numeric(decimalPlaces: 2)
+            ->state(fn (array $record): string => $record['total_minutes'] > 0 ? (string) round($record['total_minutes'], 2) : '');
+
+        $columns[] = TextColumn::make('avg_minutes')->label('Media Minuti / Pz')
+            ->numeric(decimalPlaces: 2)
+            ->state(fn (array $record): string => $record['avg_minutes'] > 0 ? (string) round($record['avg_minutes'], 2) : '')
+            ->toggleable(isToggledHiddenByDefault: true);
+
+        $columns[] = TextColumn::make('avg_minutes_trsl')->label('Media / Pz [h:m:s]')
+            ->state(fn (array $record): string => $record['avg_minutes'] > 0 ? $this->_hm((float) $record['avg_minutes']) : '');
+
+        return $columns;
+    }
+
+    /**
+     * Testo della cella: solo la riga del livello `$index + 1` mostra il
+     * valore della propria dimensione, le altre restano vuote.
+     *
+     * @param  array<string, mixed>  $record
+     * @param  array<string, array<int|string, int>>  $sortKeys
+     */
+    protected function _cellText(array $record, string $dimension, int $index, array $titles): string
+    {
+        if ($this->_displayLevel($record) !== $index + 1) {
+            return '';
+        }
+
+        $value = $record[$dimension] ?? null;
+
+        return $value === null ? '' : (string) ($titles[$dimension][$value] ?? '');
+    }
+
+    /**
+     * Livello da mostrare: la foglia arriva dalla query come 99, ma è l'ultimo
+     * livello del raggruppamento scelto.
+     *
+     * @param  array<string, mixed>  $record
+     */
+    protected function _displayLevel(array $record): int
+    {
+        $lvl = (int) ($record['lvl'] ?? 0);
+
+        return $lvl === 99 ? count(OrderStatState::dimensions()) : $lvl;
+    }
+
+    /**
+     * Link alle lavorazioni filtrate sul nodo (come i link delle colonne
+     * storiche, ma costruito in un punto solo).
+     *
+     * @param  array<string, mixed>  $record
+     */
+    protected function _workOrdersUrl(array $record): string
+    {
+        return WorkOrderResource::getUrl(
+            'index',
+            [
+                'filters' => [
+                    'customer' => ['value' => $record['customer_id'] ?? null],
+                    'operator' => ['value' => $record['operator_id'] ?? null],
+                    'product' => ['value' => $record['product_id'] ?? null],
+                    'process_type_id' => ['value' => $record['process_type_id'] ?? null],
+                    'order' => ['value' => $record['order_id'] ?? null],
+                ],
+            ],
+            panel: 'app',
+        );
+    }
+
+    /**
+     * Dimensioni effettive del raggruppamento (select o repeater).
+     *
+     * @return array<int, string>
+     */
+    protected function _dimensionsForExport(): array
+    {
+        return OrderStatState::dimensions();
+    }
+
+    /**
+     * Riga 1 dell'export: filtro applicato alla statistica.
+     */
+    public function exportFilterDescription(): string
+    {
+        return $this->_filterDescription();
+    }
+
+    /**
+     * Riga 1 dell'export: filtro applicato alla statistica.
+     */
+    protected function _filterDescription(): string
+    {
+        $filters = OrderStatState::filters();
+
+        $parts = [
+            'Lavorazioni concluse '.$this->_periodText(OrderStatState::periodString()),
+            'Clienti: '.$this->_listText(Customer::query()->whereIn('id', (array) $filters['customers'])->orderBy('name')->pluck('name')->all()),
+            'Prodotti: '.$this->_listText(Product::query()->whereIn('id', (array) $filters['products'])->orderBy('code')->pluck('code')->all()),
+            'Operatori: '.$this->_listText(Operator::query()->whereIn('id', (array) $filters['operators'])->orderBy('name')->pluck('name')->all()),
+            'Raggruppamento: '.implode(' -> ', array_map(
+                [OperatorStatDimensions::class, 'label'],
+                OrderStatState::dimensions(),
+            )),
+        ];
+
+        return implode('  |  ', $parts);
+    }
+
+    protected function _periodText(?string $period): string
+    {
+        $period = trim((string) $period);
+
+        if (! str_contains($period, ' - ')) {
+            return 'in tutte le date';
+        }
+
+        [$from, $to] = explode(' - ', $period, 2);
+
+        return 'dal '.trim($from).' al '.trim($to);
+    }
+
+    /**
+     * @param  array<int, string>  $labels
+     */
+    protected function _listText(array $labels): string
+    {
+        if ($labels === []) {
+            return 'tutti';
+        }
+
+        if (count($labels) === 1) {
+            return $labels[0];
+        }
+
+        $last = array_pop($labels);
+
+        return implode(', ', $labels).' e '.$last;
+    }
+
+    protected function _hm(float $minutes): string
+    {
+        $seconds = (int) round($minutes * 60);
+
+        return sprintf('%02d:%02d:%02d', intdiv($seconds, 3600), intdiv($seconds % 3600, 60), $seconds % 60);
     }
 }

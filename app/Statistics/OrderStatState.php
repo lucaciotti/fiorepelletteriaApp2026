@@ -19,6 +19,10 @@ class OrderStatState
 
     private const GROUP_TYPE = 'orderstat.form.groupType';
 
+    private const ADVANCED = 'orderstat.form.advanced';
+
+    private const ADVANCED_GROUP_BY = 'orderstat.form.groupBy';
+
     private const FILTERS = [
         'products' => 'orderstat.form.filter.products',
         'customers' => 'orderstat.form.filter.customers',
@@ -42,6 +46,56 @@ class OrderStatState
     public static function setGroupType(string $groupType): void
     {
         Session::put(self::GROUP_TYPE, $groupType);
+    }
+
+    public static function advanced(): bool
+    {
+        return (bool) Session::get(self::ADVANCED, false);
+    }
+
+    public static function setAdvanced(bool $advanced): void
+    {
+        Session::put(self::ADVANCED, $advanced);
+    }
+
+    /**
+     * Livelli scelti col repeater (operatore compreso, in ordine libero).
+     *
+     * @return array<int, string>
+     */
+    public static function advancedGroupBy(): array
+    {
+        return OperatorStatDimensions::advancedDimensions(Session::get(self::ADVANCED_GROUP_BY), true);
+    }
+
+    /**
+     * @param  array<int, mixed>  $levels
+     */
+    public static function setAdvancedGroupBy(array $levels): void
+    {
+        Session::put(self::ADVANCED_GROUP_BY, $levels);
+    }
+
+    /**
+     * Dimensioni di raggruppamento effettive: i livelli del repeater in
+     * modalità avanzata, altrimenti quelli della select.
+     *
+     * @return array<int, string>
+     */
+    public static function dimensions(): array
+    {
+        if (self::advanced()) {
+            $dimensions = self::advancedGroupBy();
+
+            if ($dimensions !== []) {
+                return $dimensions;
+            }
+        }
+
+        return array_values(array_filter(
+            explode('-', self::groupType()),
+            fn (string $dimension): bool => $dimension !== '',
+        ));
     }
 
     /**

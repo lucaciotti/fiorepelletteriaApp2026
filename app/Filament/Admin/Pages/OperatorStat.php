@@ -153,7 +153,7 @@ class OperatorStat extends Page implements HasTable
                     ->icon(Heroicon::ArrowDownTray)
                     ->action(function () {
                         $date = Carbon::now();
-                        $exportName = 'Stats_'.$date->format('Ymd').'_'.$date->format('Hmi').'.xlsx';
+                        $exportName = 'OperatorStat_'.$date->format('Ymd').'_'.$date->format('Hmi').'.xlsx';
 
                         $dimensions = $this->dimensions();
 
@@ -162,6 +162,7 @@ class OperatorStat extends Page implements HasTable
                                 $this->buildRecords()->all(),
                                 $dimensions,
                                 array_map([OperatorStatDimensions::class, 'label'], array_combine($dimensions, $dimensions)),
+                                $this->filterDescription($dimensions),
                             ),
                             $exportName,
                         );
@@ -482,6 +483,48 @@ class OperatorStat extends Page implements HasTable
             'customer' => $row->customer_name ?? '—',
             'quantity' => (float) $row->quantity > 0 ? (string) round((float) $row->quantity, 2) : '',
         ];
+    }
+
+    /**
+     * Riga 1 dell'export: filtro applicato alla statistica.
+     *
+     * @param  array<int, string>  $dimensions
+     */
+    protected function filterDescription(array $dimensions): string
+    {
+        $period = (string) ($this->data['period'] ?? '');
+        $operators = OperatorStatDimensions::titles('operator_id');
+
+        $parts = [
+            'Registro tempi '.($period !== ''
+                ? 'dal '.str_replace(' - ', ' al ', $period)
+                : 'in tutte le date'),
+            'Operatori: '.$this->listText(array_values(array_intersect_key(
+                $operators,
+                array_flip($this->operatorIds()),
+            ))),
+            'Raggruppamento: '.implode(' -> ', array_map([OperatorStatDimensions::class, 'label'], $dimensions)),
+        ];
+
+        return implode('  |  ', $parts);
+    }
+
+    /**
+     * @param  array<int, string>  $labels
+     */
+    protected function listText(array $labels): string
+    {
+        if ($labels === []) {
+            return 'tutti';
+        }
+
+        if (count($labels) === 1) {
+            return $labels[0];
+        }
+
+        $last = array_pop($labels);
+
+        return implode(', ', $labels).' e '.$last;
     }
 
     protected function hm(float $minutes): string

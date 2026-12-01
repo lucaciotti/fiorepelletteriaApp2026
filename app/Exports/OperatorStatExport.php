@@ -16,17 +16,28 @@ use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
  * Le colonne di raggruppamento sono dinamiche (l'utente sceglie i livelli),
  * quindi headings e celle vengono costruiti a partire da `$dimensions`.
  */
-class OperatorStatExport implements FromArray, ShouldAutoSize, WithHeadings, WithMapping, WithStyles
+class OperatorStatExport extends StatisticExport implements FromArray, ShouldAutoSize, WithHeadings, WithMapping, WithStyles
 {
     /**
      * @param  array<int, array<string, mixed>>  $records
      * @param  array<int, string>  $dimensions  livelli di raggruppamento, operatore compreso
      */
+    /**
+     * @param  string  $filterDescription  riga 1 del foglio: filtro applicato
+     */
     public function __construct(
         public array $records,
         public array $dimensions = [],
         public array $labels = [],
+        public string $filterDescription = '',
     ) {}
+
+    public function filterDescription(): string
+    {
+        return $this->filterDescription !== ''
+            ? $this->filterDescription
+            : 'Statistiche operatori';
+    }
 
     public function array(): array
     {
@@ -74,8 +85,8 @@ class OperatorStatExport implements FromArray, ShouldAutoSize, WithHeadings, Wit
 
     public function styles(Worksheet $sheet)
     {
-        return [
-            1 => ['font' => ['bold' => true]],
-        ];
+        // La riga 1 è la descrizione del filtro (gestita da StatisticExport),
+        // quindi l'header in grassetto è la riga 2.
+        return $this->headingStyles();
     }
 }

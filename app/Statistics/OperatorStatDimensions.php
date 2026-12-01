@@ -40,7 +40,7 @@ class OperatorStatDimensions
                 'titleColumn' => 'code',
             ],
             'order_id' => [
-                'label' => 'n. Ordine',
+                'label' => 'n. Ord.',
                 'title' => 'order_number',
                 'model' => Order::class,
                 'orderBy' => 'number',
@@ -99,14 +99,20 @@ class OperatorStatDimensions
     }
 
     /**
-     * Etichette per la scelta libera dei livelli (senza il nome della tabella,
-     * che qui non serve all'utente).
+     * Etichette per la scelta libera dei livelli.
      *
+     * @param  bool  $includeOperator  l'operatore è implicito nelle statistiche
+     *                                 operatori, ma in quelle lavorazioni è un
+     *                                 livello come gli altri
      * @return array<string, string>
      */
-    public static function advancedOptions(): array
+    public static function advancedOptions(bool $includeOperator = false): array
     {
         $options = [];
+
+        if ($includeOperator) {
+            $options[self::OPERATOR] = self::label(self::OPERATOR);
+        }
 
         foreach (self::keys() as $dimension) {
             $options[$dimension] = self::label($dimension);
@@ -125,8 +131,9 @@ class OperatorStatDimensions
      * @param  array<int|string, mixed>|null  $selected
      * @return array<int, string>
      */
-    public static function advancedDimensions(?array $selected): array
+    public static function advancedDimensions(?array $selected, bool $includeOperator = false): array
     {
+        $allowed = $includeOperator ? [self::OPERATOR, ...self::keys()] : self::keys();
         $dimensions = [];
 
         foreach ((array) $selected as $level) {
@@ -134,7 +141,7 @@ class OperatorStatDimensions
                 $level = $level['dimension'] ?? null;
             }
 
-            if (! is_string($level) || ! in_array($level, self::keys(), true)) {
+            if (! is_string($level) || ! in_array($level, $allowed, true)) {
                 continue;
             }
 
