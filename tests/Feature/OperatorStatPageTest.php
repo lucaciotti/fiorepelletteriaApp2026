@@ -117,16 +117,52 @@ it('raggruppa liberamente in modalità avanzata partendo dall\'operatore', funct
     makeOperatorStatWorkOrder($context, 10, 120);
 
     $component = Livewire::test(OperatorStat::class)
-        ->fillForm([
-            'period' => '01/03/2026 - 31/03/2026',
-            'advanced' => true,
-            'groupBy' => ['customer_id', 'process_type_id'],
-        ]);
+        ->fillForm(['period' => '01/03/2026 - 31/03/2026']);
+
+    // Come fa l'utente: attiva il flag DOPO il mount, poi sceglie i livelli.
+    $component->set('data.advanced', true)
+        ->set('data.groupBy', ['customer_id', 'process_type_id']);
 
     $records = $component->instance()->getTableRecords();
 
     // 1 operatore + 1 cliente + 1 lavorazione
-    expect($records)->toHaveCount(3);
+    expect($records)->toHaveCount(3)
+        ->and($records->pluck('lvl')->unique()->sort()->values()->all())->toBe([1, 2, 3]);
+});
+
+it('nasconde la select standard quando il raggruppamento avanzato è attivo', function () {
+    $component = Livewire::test(OperatorStat::class);
+
+    expect($component->html())->toContain('data.groupType');
+
+    $component->set('data.advanced', true);
+
+    expect($component->html())->not->toContain('wire:model="data.groupType"')
+        ->and($component->html())->toContain('data.groupBy');
+});
+
+it('ordina i livelli avanzati in modo canonico qualunque sia la selezione', function () {
+    $context = makeOperatorStatContext();
+    makeOperatorStatWorkOrder($context, 10, 120);
+
+    $component = Livewire::test(OperatorStat::class)
+        ->fillForm(['period' => '01/03/2026 - 31/03/2026']);
+
+    $component->set('data.advanced', true)
+        ->set('data.groupBy', ['product_id', 'customer_id', 'order_id', 'process_type_id']);
+
+    $records = $component->instance()->getTableRecords();
+
+    // L'ordine canonico prevale sull'ordine di selezione, dopo l'operatore.
+    $deepest = $records->firstWhere('lvl', 5);
+
+    expect(array_keys($deepest['titles']))->toBe([
+        'operator_id',
+        'customer_id',
+        'order_id',
+        'process_type_id',
+        'product_id',
+    ]);
 });
 
 it('mostra i dettagli del registro tempi nella modale', function () {

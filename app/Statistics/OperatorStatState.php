@@ -14,35 +14,6 @@ use Illuminate\Support\Carbon;
 class OperatorStatState
 {
     /**
-     * Livelli di raggruppamento scelti dall'utente, in ordine.
-     *
-     * Il repeater è "simple", quindi il suo stato è un elenco di stringhe; per
-     * robustezza accetto anche la forma a mappa con chiave `dimension`.
-     *
-     * @param  array<int|string, mixed>|null  $groupBy
-     * @return array<int, string>
-     */
-    public static function normalizeGroupBy(?array $groupBy): array
-    {
-        $dimensions = [];
-
-        foreach ((array) $groupBy as $level) {
-            if (is_array($level)) {
-                $level = $level['dimension'] ?? null;
-            }
-
-            if (! is_string($level) || ! in_array($level, OperatorStatDimensions::keys(), true)) {
-                continue;
-            }
-
-            $dimensions[$level] = $level;
-        }
-
-        // Senza livelli la tabella mostrerebbe solo l'operatore: default sicuro.
-        return $dimensions === [] ? OperatorStatDimensions::defaultGroupBy() : array_values($dimensions);
-    }
-
-    /**
      * @param  array<int, mixed>|null  $operatorIds
      * @return array<int, int>
      */

@@ -99,6 +99,48 @@ class OperatorStatDimensions
     }
 
     /**
+     * Ordine canonico dei livelli in modalità avanzata: dal più ampio al più
+     * stretto, così ogni combinazione resta leggibile come un albero
+     * (cliente → ordine → lavorazione → prodotto).
+     *
+     * @var array<int, string>
+     */
+    public const ADVANCED_ORDER = ['customer_id', 'order_id', 'process_type_id', 'product_id'];
+
+    /**
+     * Etichette per la scelta libera dei livelli (senza il nome della tabella,
+     * che qui non serve all'utente).
+     *
+     * @return array<string, string>
+     */
+    public static function advancedOptions(): array
+    {
+        $options = [];
+
+        foreach (self::ADVANCED_ORDER as $dimension) {
+            $options[$dimension] = self::label($dimension);
+        }
+
+        return $options;
+    }
+
+    /**
+     * Livelli selezionati, filtrati e riportati nell'ordine canonico.
+     *
+     * @param  array<int|string, mixed>|null  $selected
+     * @return array<int, string>
+     */
+    public static function advancedDimensions(?array $selected): array
+    {
+        $selected = array_values(array_filter((array) $selected, 'is_string'));
+
+        return array_values(array_filter(
+            self::ADVANCED_ORDER,
+            fn (string $dimension): bool => in_array($dimension, $selected, true),
+        ));
+    }
+
+    /**
      * Raggruppamenti predefiniti proposti nella select semplice.
      *
      * @return array<string, string>

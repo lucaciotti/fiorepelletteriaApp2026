@@ -9,7 +9,7 @@ use App\Statistics\OperatorStatQuery;
 use App\Statistics\OperatorStatState;
 use BackedEnum;
 use Filament\Actions\Action;
-use Filament\Forms\Components\Repeater;
+use Filament\Forms\Components\CheckboxList;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Toggle;
 use Filament\Pages\Page;
@@ -78,7 +78,7 @@ class OperatorStat extends Page implements HasTable
             'operators' => [],
             'groupType' => OperatorStatDimensions::defaultGroupType(),
             'advanced' => false,
-            'groupBy' => OperatorStatDimensions::defaultGroupBy(),
+            'groupBy' => [],
         ];
     }
 
@@ -93,22 +93,17 @@ class OperatorStat extends Page implements HasTable
                             ->hiddenLabel()
                             ->options(OperatorStatDimensions::groupTypeOptions())
                             ->live()
+                            ->visible(fn (Get $get): bool => ! $get('advanced'))
                             ->helperText('Il raggruppamento parte sempre dall\'operatore.'),
                         Toggle::make('advanced')
                             ->label('Raggruppamento avanzato')
-                            ->helperText('Componi liberamente i livelli: aggiungi, togli e trascina.')
+                            ->helperText('Scegli liberamente i livelli; l\'operatore resta sempre il primo.')
                             ->live()
                             ->columnSpanFull(),
-                        Repeater::make('groupBy')
+                        CheckboxList::make('groupBy')
                             ->hiddenLabel()
-                            ->simple(
-                                Select::make('dimension')
-                                    ->options(OperatorStatDimensions::options())
-                                    ->required()
-                            )
-                            ->reorderable()
-                            ->addActionLabel('Aggiungi livello')
-                            ->defaultItems(1)
+                            ->options(OperatorStatDimensions::advancedOptions())
+                            ->columns(2)
                             ->live()
                             ->visible(fn (Get $get): bool => (bool) $get('advanced')),
                     ]),
@@ -446,7 +441,10 @@ class OperatorStat extends Page implements HasTable
     protected function chosenDimensions(): array
     {
         if ($this->data['advanced'] ?? false) {
-            return OperatorStatState::normalizeGroupBy($this->data['groupBy'] ?? null);
+            $chosen = OperatorStatDimensions::advancedDimensions($this->data['groupBy'] ?? null);
+
+            // Nessun livello scelto: mostrare solo l'operatore sarebbe inutile.
+            return $chosen === [] ? OperatorStatDimensions::defaultGroupBy() : $chosen;
         }
 
         return OperatorStatDimensions::groupTypeDimensions($this->data['groupType'] ?? null);
