@@ -5,38 +5,62 @@
 
 @source '../../../../vendor/bezhansalleh/filament-panel-switch/resources/views/**/*.blade.php';
 
-.row-group-lvl-1 {
-    background-color: var(--color-gray-400);
-    font-weight: var(--font-weight-bold);
+/* Righe dei raggruppamenti: un tono per livello, più chiaro man mano che si
+   scende. Il colore passa da una variabile così il tema scuro non usa i grigi
+   chiari del tema chiaro. */
+.row-group-lvl-1,
+.row-group-lvl-2,
+.row-group-lvl-3,
+.row-group-lvl-4,
+.row-group-lvl-5,
+.row-group-lvl-99 {
+    background-color: var(--row-group-bg, transparent);
     --spacing: .18rem;
+}
+
+.row-group-lvl-1 {
+    --row-group-bg: var(--color-gray-400);
+    font-weight: var(--font-weight-bold);
 }
 
 .row-group-lvl-2 {
-    background-color: var(--color-gray-300);
+    --row-group-bg: var(--color-gray-300);
     font-weight: var(--font-weight-semibold);
-    --spacing: .18rem;
 }
 
 .row-group-lvl-3 {
-    background-color: var(--color-gray-200);
+    --row-group-bg: var(--color-gray-200);
     font-weight: var(--font-weight-semibold);
-    --spacing: .18rem;
 }
 
 .row-group-lvl-4 {
-    background-color: var(--color-gray-100);
+    --row-group-bg: var(--color-gray-100);
     font-weight: var(--font-weight-semibold);
-    --spacing: .18rem;
 }
 
 .row-group-lvl-5 {
-    background-color: var(--gray-50);
+    --row-group-bg: var(--color-gray-50);
     font-weight: var(--font-weight-semibold);
-    --spacing: .18rem;
 }
 
-.row-group-lvl-99 {
-    --spacing: .18rem;
+.dark .row-group-lvl-1 {
+    --row-group-bg: var(--color-gray-700);
+}
+
+.dark .row-group-lvl-2 {
+    --row-group-bg: var(--color-gray-800);
+}
+
+.dark .row-group-lvl-3 {
+    --row-group-bg: color-mix(in oklab, var(--color-gray-900), white 5%);
+}
+
+.dark .row-group-lvl-4 {
+    --row-group-bg: color-mix(in oklab, var(--color-gray-900), white 2.5%);
+}
+
+.dark .row-group-lvl-5 {
+    --row-group-bg: var(--color-gray-900);
 }
 
 /* Sottotitolo pagina Statistiche Lavorazioni: più piccolo e in corsivo. */
@@ -46,15 +70,16 @@
     line-height: var(--text-sm--line-height);
 }
 
-/* Celle di raggruppamento cliccabili: aprono il dettaglio delle registrazioni. */
+/* Celle di raggruppamento cliccabili: aprono il dettaglio delle registrazioni.
+   Sottolineatura solo al passaggio del mouse, così la tabella resta pulita. */
 .fi-ta-col-clickable {
-    text-decoration: underline dashed;
-    text-underline-offset: 2px;
     cursor: pointer;
 }
 
 .fi-ta-col-clickable:hover {
+    text-decoration: underline dashed;
     text-decoration-thickness: 2px;
+    text-underline-offset: 2px;
 }
 
 /* .fi-ta-cell,
