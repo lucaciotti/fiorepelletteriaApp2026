@@ -2,6 +2,7 @@
 
 namespace App\Statistics;
 
+use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -17,9 +18,10 @@ class WorkOrderStatsQuery
      * @param  array<int, string>  $columns  raggruppamento corrente (sottoinsieme)
      * @param  array<int, string>  $originalGroupColumns  raggruppamento completo
      * @param  array{products?: array<int, mixed>, customers?: array<int, mixed>, operators?: array<int, mixed>}  $filters
+     * @param  array{0: ?Carbon, 1: ?Carbon}  $period  estremi del periodo di conclusione (null, null = nessun filtro)
      * @return array<int, array<string, mixed>>
      */
-    public function aggregate(array $columns, array $originalGroupColumns, array $filters = []): array
+    public function aggregate(array $columns, array $originalGroupColumns, array $filters = [], array $period = [null, null]): array
     {
         $level = count($columns) === count($originalGroupColumns) ? 99 : count($columns);
 
@@ -49,6 +51,14 @@ class WorkOrderStatsQuery
             ->leftJoin('products', 'products.id', '=', 'order_rows.product_id')
             ->selectRaw($selectRaw)
             ->whereNotNull('work_orders.end_at');
+
+        // Periodo di conclusione: si contano le lavorazioni chiuse dentro il periodo
+        // (estremi inclusi), non quelle che semplicemente lo attraversano.
+        [$from, $to] = $period;
+
+        if ($from !== null && $to !== null) {
+            $query->whereBetween('work_orders.end_at', [$from, $to]);
+        }
 
         if (! empty($filters['products'])) {
             $query->whereIn('order_rows.product_id', $filters['products']);

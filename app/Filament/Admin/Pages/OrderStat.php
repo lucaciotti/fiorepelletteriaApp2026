@@ -22,6 +22,17 @@ class OrderStat extends Page
 
     public static ?string $title = 'Statistiche Lavorazioni';
 
+    /**
+     * Il sottotitolo è reso in <p class="fi-header-subheading">: lo stile
+     * (più piccolo e corsivo) è applicato solo a questa pagina via classe CSS.
+     */
+    protected ?string $subheading = 'Tutte le lavorazioni concluse. (I tempi fanno riferimento all\'intera lavorazione)';
+
+    public function getPageClasses(): array
+    {
+        return ['fi-order-stat-page'];
+    }
+
     // public static function canAccess(): bool
     // {
     //     return Auth::user()->hasRole('admin') || Auth::user()->hasRole('super_admin');

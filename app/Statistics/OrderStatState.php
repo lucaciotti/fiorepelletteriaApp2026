@@ -2,6 +2,7 @@
 
 namespace App\Statistics;
 
+use Carbon\Carbon;
 use Illuminate\Support\Facades\Session;
 
 /**
@@ -23,6 +24,8 @@ class OrderStatState
         'customers' => 'orderstat.form.filter.customers',
         'operators' => 'orderstat.form.filter.operators',
     ];
+
+    private const PERIOD = 'orderstat.form.filter.period';
 
     public static function groupType(): string
     {
@@ -60,6 +63,52 @@ class OrderStatState
     {
         if (isset(self::FILTERS[$name])) {
             Session::put(self::FILTERS[$name], $values);
+        }
+    }
+
+    /**
+     * Periodo selezionato in formato date-range picker (`d/m/Y - d/m/Y`).
+     */
+    public static function periodString(): ?string
+    {
+        $period = Session::get(self::PERIOD);
+
+        return is_string($period) && str_contains($period, ' - ') ? $period : null;
+    }
+
+    public static function setPeriod(?string $period): void
+    {
+        if ($period === null || trim($period) === '') {
+            Session::forget(self::PERIOD);
+
+            return;
+        }
+
+        Session::put(self::PERIOD, $period);
+    }
+
+    /**
+     * Estremi del periodo: null, null quando non è stato scelto alcun periodo.
+     *
+     * @return array{0: ?Carbon, 1: ?Carbon}
+     */
+    public static function period(): array
+    {
+        $period = self::periodString();
+
+        if ($period === null) {
+            return [null, null];
+        }
+
+        [$from, $to] = explode(' - ', $period, 2);
+
+        try {
+            return [
+                Carbon::createFromFormat('d/m/Y', trim($from))->startOfDay(),
+                Carbon::createFromFormat('d/m/Y', trim($to))->endOfDay(),
+            ];
+        } catch (\Throwable) {
+            return [null, null];
         }
     }
 }

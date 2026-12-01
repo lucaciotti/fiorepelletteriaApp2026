@@ -6,6 +6,7 @@ use App\Exports\StatsExport;
 use App\Filament\Resources\WorkOrders\WorkOrderResource;
 use App\Models\Customer;
 use App\Models\Operator;
+use App\Models\Order;
 use App\Models\ProcessType;
 use App\Models\Product;
 use App\Statistics\OrderStatState;
@@ -36,6 +37,13 @@ class StatTable extends Component implements HasActions, HasSchemas, HasTable
     private $records;
 
     private $columns;
+
+    /**
+     * Colonne ordinate in modo inverso (id decrescente) nell'ordinamento delle righe.
+     *
+     * @var array<int, string>
+     */
+    private const ORDER_DESC_COLUMNS = ['order_id'];
 
     protected $listeners = [
         'tableRefresh' => '$refresh',
@@ -103,7 +111,33 @@ class StatTable extends Component implements HasActions, HasSchemas, HasTable
             $records = array_merge($records, $this->_recordGroupBuilder($groupColumns, $originalGroupColumns));
             $groupColumns = array_slice($groupColumns, 0, -1);
         }
-        $data = collect($records)->sortBy(array_merge($originalGroupColumns, ['lvl']));
+
+        // Sort keys are grouped by column string, so integer ids sort as text:
+        // build the key mapping them to an ordered list (reverse when requested).
+        $sortKeys = [];
+        foreach ($originalGroupColumns as $column) {
+            $sortKeys[$column] = $this->_sortKeyMap($column);
+        }
+
+        $data = collect($records)->sortBy(function (array $record) use ($originalGroupColumns, $sortKeys): array {
+            $key = [];
+
+            foreach ($originalGroupColumns as $column) {
+                if (in_array($column, self::ORDER_DESC_COLUMNS, true)) {
+                    // Negated position: lowest key first = highest id first.
+                    $key[] = -1 * ($sortKeys[$column][$record[$column] ?? null] ?? 0);
+
+                    continue;
+                }
+
+                $key[] = $record[$column] ?? 0;
+            }
+
+            $key[] = $record['lvl'];
+
+            return $key;
+        });
+
         $data_reverse = $data->reverse();
         $last_level = '';
         $avg_minutes = 0;
@@ -147,7 +181,25 @@ class StatTable extends Component implements HasActions, HasSchemas, HasTable
             columns: $groupColumns,
             originalGroupColumns: $originalGroupColumns,
             filters: OrderStatState::filters(),
+            period: OrderStatState::period(),
         );
+    }
+
+    /**
+     * Mappa valore -> posizione per un ordinamento naturale dei valori della colonna.
+     *
+     * @return array<int|string, int>
+     */
+    protected function _sortKeyMap(string $column): array
+    {
+        return match ($column) {
+            'order_id' => Order::query()->orderBy('number')->pluck('id')->flip()->map(fn (int $i): int => $i + 1)->all(),
+            'customer_id' => Customer::query()->orderBy('name')->pluck('id')->flip()->map(fn (int $i): int => $i + 1)->all(),
+            'product_id' => Product::query()->orderBy('code')->pluck('id')->flip()->map(fn (int $i): int => $i + 1)->all(),
+            'operator_id' => Operator::query()->orderBy('name')->pluck('id')->flip()->map(fn (int $i): int => $i + 1)->all(),
+            'process_type_id' => ProcessType::query()->orderBy('description')->pluck('id')->flip()->map(fn (int $i): int => $i + 1)->all(),
+            default => [],
+        };
     }
 
     protected function _buildColumns($originalGroupColumns): array

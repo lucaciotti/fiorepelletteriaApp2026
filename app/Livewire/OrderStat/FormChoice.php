@@ -15,6 +15,7 @@ use Filament\Schemas\Contracts\HasSchemas;
 use Filament\Schemas\Schema;
 use Illuminate\Contracts\View\View;
 use Livewire\Component;
+use Malzariey\FilamentDaterangepickerFilter\Fields\DateRangePicker;
 
 class FormChoice extends Component implements HasActions, HasSchemas
 {
@@ -31,6 +32,8 @@ class FormChoice extends Component implements HasActions, HasSchemas
 
     public ?array $operators = [];
 
+    public ?string $period = null;
+
     public function mount(): void
     {
         $this->groupType = OrderStatState::groupType();
@@ -39,12 +42,14 @@ class FormChoice extends Component implements HasActions, HasSchemas
         $this->products = $filters['products'];
         $this->customers = $filters['customers'];
         $this->operators = $filters['operators'];
+        $this->period = OrderStatState::periodString();
 
         $this->form->fill([
             'groupType' => $this->groupType,
             'products' => $this->products,
             'customers' => $this->customers,
             'operators' => $this->operators,
+            'period' => $this->period,
         ]);
     }
 
@@ -58,7 +63,7 @@ class FormChoice extends Component implements HasActions, HasSchemas
                             ->hiddenLabel(true)
                             ->options([
                                 // 'customer_id-number-product_id-process_type_id-operator_id' => 'Cliente -> n.Ord. -> Prodotto -> Lavorazioni -> Operatore',
-                                'customer_id-order_id-product_id-process_type_id' => 'Cliente -> n.Ord. -> Prodotto -> Lavorazioni ',
+                                'customer_id-order_id-product_id-process_type_id' => 'Cliente -> n.Ord. (inverso) -> Prodotto -> Lavorazioni ',
                                 // 'customer_id-number-product_id' => 'Cliente -> n.Ord. -> Prodotto',
                                 // 'customer_id-number' => 'Cliente -> n.Ord.',
                                 // 'product_id-process_type_id-operator_id' => 'Prodotto -> Lavorazioni -> Operatore',
@@ -69,6 +74,9 @@ class FormChoice extends Component implements HasActions, HasSchemas
                 Section::make('Filtri')->collapsible()->collapsed()
                     ->columns(1)
                     ->schema([
+                        DateRangePicker::make('period')
+                            ->label('Tutte le lavorazioni (concluse nel periodo)')
+                            ->live(),
                         Select::make('products')->label('Prodotti')
                             ->multiple()
                             ->options(Product::query()->pluck('code', 'id'))
@@ -117,6 +125,12 @@ class FormChoice extends Component implements HasActions, HasSchemas
     public function updatedOperators()
     {
         OrderStatState::setFilter('operators', $this->operators ?? []);
+        $this->dispatch('tableRefresh');
+    }
+
+    public function updatedPeriod(): void
+    {
+        OrderStatState::setPeriod($this->period);
         $this->dispatch('tableRefresh');
     }
 
