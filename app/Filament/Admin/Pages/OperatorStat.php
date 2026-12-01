@@ -2,6 +2,7 @@
 
 namespace App\Filament\Admin\Pages;
 
+use App\Exports\OperatorStatDetailsExport;
 use App\Exports\OperatorStatExport;
 use App\Models\Operator;
 use App\Statistics\OperatorStatDimensions;
@@ -204,36 +205,69 @@ class OperatorStat extends Page implements HasTable
             ->modalSubmitAction(false)
             ->modalCancelActionLabel('Chiudi')
             ->modalWidth(Width::SevenExtraLarge)
+            ->extraModalFooterActions([
+                Action::make('exportDetails')
+                    ->label('Esporta Excel')
+                    ->icon(Heroicon::ArrowDownTray)
+                    ->action(function (): mixed {
+                        $detail = $this->detailData();
+
+                        return Excel::download(
+                            new OperatorStatDetailsExport(
+                                $detail['records']->all(),
+                                $this->detailDescription(),
+                                $detail['totalMinutes'],
+                                $detail['totalQuantity'],
+                            ),
+                            'OperatorStatDettaglio_'.now()->format('Ymd_Hi').'.xlsx',
+                        );
+                    }),
+            ])
             ->modalContent(function (): View {
-                [$from, $to] = OperatorStatState::periodBounds($this->data['period'] ?? null);
-
-                $records = collect();
-                $totalMinutes = 0.0;
-                $totalQuantity = 0.0;
-
-                if ($from !== null && $to !== null) {
-                    $rows = app(OperatorStatQuery::class)->details(
-                        $this->detailScope['scope'] ?? [],
-                        $from,
-                        $to,
-                        $this->operatorIds(),
-                    );
-
-                    $records = $rows->map(fn (object $row): array => $this->detailRow($row));
-                    $totalMinutes = round((float) $rows->sum(fn (object $row): float => (float) $row->total_minutes), 2);
-                    $totalQuantity = round((float) $rows->sum(fn (object $row): float => (float) $row->quantity), 2);
-                }
-
-                return view('filament.pages.operator-stat-details', [
-                    'records' => $records,
-                    'totalMinutes' => $totalMinutes,
-                    'totalQuantity' => $totalQuantity,
-                ]);
+                return view('filament.pages.operator-stat-details', $this->detailData());
             })
             ->action(function (): void {
                 // La modale è sola lettura: nessun submit.
                 $this->unmountAction();
             });
+    }
+
+    /**
+     * Righe della modale di dettaglio, con i totali. Usato sia dalla modale
+     * sia dall'export Excel, così i due mostrano gli stessi numeri.
+     *
+     * @return array{records: Collection<int, array<string, mixed>>, totalMinutes: float, totalQuantity: float}
+     */
+    public function detailData(): array
+    {
+        [$from, $to] = OperatorStatState::periodBounds($this->data['period'] ?? null);
+
+        if ($from === null || $to === null) {
+            return ['records' => collect(), 'totalMinutes' => 0.0, 'totalQuantity' => 0.0];
+        }
+
+        $rows = app(OperatorStatQuery::class)->details(
+            $this->detailScope['scope'] ?? [],
+            $from,
+            $to,
+            $this->operatorIds(),
+        );
+
+        return [
+            'records' => $rows->map(fn (object $row): array => $this->detailRow($row)),
+            'totalMinutes' => round((float) $rows->sum(fn (object $row): float => (float) $row->total_minutes), 2),
+            'totalQuantity' => round((float) $rows->sum(fn (object $row): float => (float) $row->quantity), 2),
+        ];
+    }
+
+    /**
+     * Riga 1 dell'export di dettaglio: nodo + filtro della statistica.
+     */
+    public function detailDescription(): string
+    {
+        $label = (string) ($this->detailScope['label'] ?? 'Dettaglio registrazioni tempo');
+
+        return $label.'  |  '.$this->filterDescription($this->dimensions());
     }
 
     /**

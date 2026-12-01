@@ -180,3 +180,61 @@ it('mostra i dettagli del registro tempi nella modale', function () {
         ->toContain($context['processType']->description)
         ->toContain($context['product']->code);
 });
+
+it('esporta il dettaglio della modale in excel', function () {
+    $context = makeOperatorStatContext();
+    makeOperatorStatWorkOrder($context, 10, 120);
+
+    $component = Livewire::test(OperatorStat::class)
+        ->fillForm(['period' => '01/03/2026 - 31/03/2026']);
+
+    $component->call('showDetails', 'operator_id.'.$context['operator']->id)
+        ->callAction('exportDetails')
+        ->assertFileDownloaded();
+
+    $detail = $component->instance()->detailData();
+
+    expect($detail['records'])->toHaveCount(1)
+        ->and($detail['records'][0]['process_type'])->toBe($context['processType']->description)
+        ->and($detail['totalMinutes'])->toBe(120.0)
+        ->and($component->instance()->detailDescription())
+        ->toContain($context['operator']->name);
+});
+
+it('costruisce l\'export di dettaglio con header, righe e totale', function () {
+    $export = new \App\Exports\OperatorStatDetailsExport(
+        [[
+            'day' => '05/03/2026',
+            'start' => '08:00',
+            'end' => '10:00',
+            'minutes' => '120,00',
+            'operator' => 'Mario',
+            'process_type' => 'Taglio',
+            'product' => 'P1',
+            'order' => 'n.1',
+            'customer' => 'Cliente',
+            'quantity' => '10',
+        ]],
+        'Mario  |  Registro tempi',
+        120.0,
+        10.0,
+    );
+
+    expect($export->filterDescription())->toBe('Mario  |  Registro tempi')
+        ->and($export->startCell())->toBe('A2')
+        ->and($export->headings())->toBe([
+            'Data', 'Inizio', 'Fine', 'Minuti', 'Operatore',
+            'Lavorazione', 'Prodotto', 'Ordine', 'Cliente', 'Qta riga',
+        ])
+        ->and($export->map($export->array()[0])[3])->toEqual(120.0);
+
+    $path = excelRawToFile($export);
+    $sheet = \PhpOffice\PhpSpreadsheet\IOFactory::load($path)->getActiveSheet();
+
+    expect($sheet->getCell('A1')->getValue())->toBe('Mario  |  Registro tempi')
+        ->and($sheet->getCell('A2')->getValue())->toBe('Data')
+        ->and((float) $sheet->getCell('D3')->getValue())->toBe(120.0)
+        ->and($sheet->getCell('E3')->getValue())->toBe('Mario');
+
+    @unlink($path);
+});
