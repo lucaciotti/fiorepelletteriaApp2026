@@ -99,15 +99,6 @@ class OperatorStatDimensions
     }
 
     /**
-     * Ordine canonico dei livelli in modalità avanzata: dal più ampio al più
-     * stretto, così ogni combinazione resta leggibile come un albero
-     * (cliente → ordine → lavorazione → prodotto).
-     *
-     * @var array<int, string>
-     */
-    public const ADVANCED_ORDER = ['customer_id', 'order_id', 'process_type_id', 'product_id'];
-
-    /**
      * Etichette per la scelta libera dei livelli (senza il nome della tabella,
      * che qui non serve all'utente).
      *
@@ -117,7 +108,7 @@ class OperatorStatDimensions
     {
         $options = [];
 
-        foreach (self::ADVANCED_ORDER as $dimension) {
+        foreach (self::keys() as $dimension) {
             $options[$dimension] = self::label($dimension);
         }
 
@@ -125,19 +116,32 @@ class OperatorStatDimensions
     }
 
     /**
-     * Livelli selezionati, filtrati e riportati nell'ordine canonico.
+     * Livelli scelti dall'utente, filtrati e NELL'ORDINE SCELTO.
+     *
+     * Accetta sia la forma `['dimension' => 'customer_id']` del repeater sia
+     * quella piatta (`'customer_id'`), così il valore si legge comunque. I
+     * duplicati vengono scartati mantenendo la prima posizione.
      *
      * @param  array<int|string, mixed>|null  $selected
      * @return array<int, string>
      */
     public static function advancedDimensions(?array $selected): array
     {
-        $selected = array_values(array_filter((array) $selected, 'is_string'));
+        $dimensions = [];
 
-        return array_values(array_filter(
-            self::ADVANCED_ORDER,
-            fn (string $dimension): bool => in_array($dimension, $selected, true),
-        ));
+        foreach ((array) $selected as $level) {
+            if (is_array($level)) {
+                $level = $level['dimension'] ?? null;
+            }
+
+            if (! is_string($level) || ! in_array($level, self::keys(), true)) {
+                continue;
+            }
+
+            $dimensions[$level] = $level;
+        }
+
+        return array_values($dimensions);
     }
 
     /**
@@ -187,20 +191,6 @@ class OperatorStatDimensions
             explode('-', $groupType),
             fn (string $dimension): bool => in_array($dimension, self::keys(), true),
         ));
-    }
-
-    /**
-     * @return array<string, string>
-     */
-    public static function options(): array
-    {
-        $options = [];
-
-        foreach (self::all() as $key => $dimension) {
-            $options[$key] = $dimension['label'].' ('.strtolower((new ($dimension['model']))->getTable()).')';
-        }
-
-        return $options;
     }
 
     /**

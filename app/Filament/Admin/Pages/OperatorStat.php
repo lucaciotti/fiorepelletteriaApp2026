@@ -9,7 +9,7 @@ use App\Statistics\OperatorStatQuery;
 use App\Statistics\OperatorStatState;
 use BackedEnum;
 use Filament\Actions\Action;
-use Filament\Forms\Components\CheckboxList;
+use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Toggle;
 use Filament\Pages\Page;
@@ -78,7 +78,7 @@ class OperatorStat extends Page implements HasTable
             'operators' => [],
             'groupType' => OperatorStatDimensions::defaultGroupType(),
             'advanced' => false,
-            'groupBy' => [],
+            'groupBy' => [['dimension' => 'process_type_id']],
         ];
     }
 
@@ -100,10 +100,17 @@ class OperatorStat extends Page implements HasTable
                             ->helperText('Scegli liberamente i livelli; l\'operatore resta sempre il primo.')
                             ->live()
                             ->columnSpanFull(),
-                        CheckboxList::make('groupBy')
+                        Repeater::make('groupBy')
                             ->hiddenLabel()
-                            ->options(OperatorStatDimensions::advancedOptions())
-                            ->columns(2)
+                            ->schema([
+                                Select::make('dimension')
+                                    ->hiddenLabel()
+                                    ->options(OperatorStatDimensions::advancedOptions())
+                                    ->required(),
+                            ])
+                            ->reorderable()
+                            ->addActionLabel('Aggiungi livello')
+                            ->defaultItems(1)
                             ->live()
                             ->visible(fn (Get $get): bool => (bool) $get('advanced')),
                     ]),

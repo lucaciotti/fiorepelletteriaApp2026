@@ -121,7 +121,7 @@ it('raggruppa liberamente in modalità avanzata partendo dall\'operatore', funct
 
     // Come fa l'utente: attiva il flag DOPO il mount, poi sceglie i livelli.
     $component->set('data.advanced', true)
-        ->set('data.groupBy', ['customer_id', 'process_type_id']);
+        ->set('data.groupBy', [['dimension' => 'customer_id'], ['dimension' => 'process_type_id']]);
 
     $records = $component->instance()->getTableRecords();
 
@@ -141,27 +141,29 @@ it('nasconde la select standard quando il raggruppamento avanzato è attivo', fu
         ->and($component->html())->toContain('data.groupBy');
 });
 
-it('ordina i livelli avanzati in modo canonico qualunque sia la selezione', function () {
+it('rispetta l\'ordine dei livelli scelto con il repeater', function () {
     $context = makeOperatorStatContext();
     makeOperatorStatWorkOrder($context, 10, 120);
 
     $component = Livewire::test(OperatorStat::class)
         ->fillForm(['period' => '01/03/2026 - 31/03/2026']);
 
+    // Ordine volutamente "strano": il prodotto prima del cliente.
     $component->set('data.advanced', true)
-        ->set('data.groupBy', ['product_id', 'customer_id', 'order_id', 'process_type_id']);
+        ->set('data.groupBy', [
+            ['dimension' => 'product_id'],
+            ['dimension' => 'customer_id'],
+            ['dimension' => 'process_type_id'],
+        ]);
 
     $records = $component->instance()->getTableRecords();
-
-    // L'ordine canonico prevale sull'ordine di selezione, dopo l'operatore.
-    $deepest = $records->firstWhere('lvl', 5);
+    $deepest = $records->firstWhere('lvl', 4);
 
     expect(array_keys($deepest['titles']))->toBe([
         'operator_id',
-        'customer_id',
-        'order_id',
-        'process_type_id',
         'product_id',
+        'customer_id',
+        'process_type_id',
     ]);
 });
 
